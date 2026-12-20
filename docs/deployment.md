@@ -1,72 +1,105 @@
 
-# Deployment Guide
-## AWS Cloud Monitoring & Automated Incident Response System
+# AWS Cloud Monitoring & Automated Incident Response System
 
-This guide explains how to deploy the AWS Cloud Monitoring and Automated Incident Diagnosis System.
+## 1. Project Overview
 
-## 1. Prerequisites
+This guide explains how to deploy the AWS Cloud Monitoring and Automated Incident Response System.
 
-Before starting, ensure you have:
+The project monitors an EC2-hosted Flask application, detects infrastructure issues using Amazon CloudWatch alarms, sends notifications through Amazon SNS, and triggers AWS Lambda to start read-only diagnostics using AWS Systems Manager (SSM).
 
-- AWS account
-- Basic AWS IAM knowledge
-- Ubuntu EC2 instance
-- Python 3
-- Git
-- AWS Systems Manager Agent
-- AWS CLI (optional)
+**Important:** This project automates incident detection and diagnostic command execution. It does not automatically repair or modify infrastructure.
 
-AWS Region used in this project: `ap-south-1` (Mumbai).
+## 2. Architecture
 
-## 2. Launch EC2 Instance
+1. Nginx receives incoming HTTP requests.
+2. Gunicorn forwards requests to the Flask application.
+3. CloudWatch Agent collects memory and disk metrics.
+4. Amazon CloudWatch monitors CPU, memory, and disk usage.
+5. CloudWatch alarms detect threshold breaches.
+6. Amazon SNS sends email notifications and invokes Lambda.
+7. Lambda processes the alarm notification.
+8. Lambda sends read-only diagnostic commands through SSM.
+9. SSM Agent executes commands on the EC2 instance.
+10. Diagnostic results are available in Systems Manager Run Command history.
 
-1. Open AWS Management Console.
-2. Navigate to Amazon EC2.
-3. Launch an Ubuntu Server instance.
-4. Select a suitable instance type.
-5. Configure the security group.
-6. Allow HTTP traffic on port 80.
-7. Allow SSH traffic on port 22 from your trusted IP.
-8. Attach an IAM instance role.
+## 3. Prerequisites
 
-### Required EC2 IAM Permissions
+Before starting, make sure you have:
 
-Attach these AWS managed policies to the EC2 instance role:
+- An AWS account.
+- Basic knowledge of EC2, IAM, CloudWatch, SNS, Lambda, and SSM.
+- Git installed.
+- An SSH client.
+- An Ubuntu EC2 instance.
+- An email address for SNS notifications.
 
-- CloudWatchAgentServerPolicy
-- AmazonSSMManagedInstanceCore
+This project was tested using Ubuntu on AWS EC2 in the Mumbai region (`ap-south-1`).
 
-Use least-privilege permissions in production environments.
+## 4. Launch and Configure EC2
 
-## 3. Connect to EC2
+1. Open the Amazon EC2 console.
+2. Launch an Ubuntu EC2 instance.
+3. Select an appropriate instance type.
+4. Create or select a security group.
+5. Allow SSH (port 22) only from your trusted IP.
+6. Allow HTTP (port 80) if the application needs public access.
+7. Attach an IAM instance role with:
+   - `CloudWatchAgentServerPolicy`
+   - `AmazonSSMManagedInstanceCore`
 
-Connect to your Ubuntu EC2 instance using SSH.
-
-Update packages:
-
-```bash
-sudo apt update
-sudo apt upgrade -y
-```
-
-Install required packages:
+Connect to the instance:
 
 ```bash
-sudo apt install python3 python3-pip python3-venv nginx git -y
+ssh -i your-key.pem ubuntu@YOUR_EC2_PUBLIC_IP
 ```
 
-## 4. Deploy Flask Application
+Replace the key filename and public IP with your actual values.
 
-Clone the repository:
+## 5. Clone the Repository
+
+Clone the project:
 
 ```bash
 git clone https://github.com/darshansy1234/aws-cloud-monitoring-automated-incident-response.git
 ```
 
-Navigate to the application:
+Enter the repository:
 
 ```bash
-cd aws-cloud-monitoring-automated-incident-response/app
+cd aws-cloud-monitoring-automated-incident-response
+```
+
+Create the application directory:
+
+```bash
+sudo mkdir -p /home/ubuntu/cloud-monitoring-app
+```
+
+Copy the application files into the application directory:
+
+```bash
+sudo cp -r app/* /home/ubuntu/cloud-monitoring-app/
+```
+
+Set ownership:
+
+```bash
+sudo chown -R ubuntu:ubuntu /home/ubuntu/cloud-monitoring-app
+```
+
+## 6. Install Python Dependencies
+
+Install the required packages:
+
+```bash
+sudo apt update
+sudo apt install -y python3 python3-pip python3-venv nginx
+```
+
+Navigate to the application directory:
+
+```bash
+cd /home/ubuntu/cloud-monitoring-app
 ```
 
 Create a virtual environment:
@@ -87,47 +120,92 @@ Install dependencies:
 pip install -r requirements.txt
 ```
 
-## 5. Configure Gunicorn and systemd
+Test the Flask application:
 
-Configure Gunicorn to serve the Flask application on:
+```bash
+python app.py
+```
 
-`127.0.0.1:5000`
+Open another terminal and verify the health endpoint:
 
-Create a systemd service using the deployment configuration in:
+```bash
+curl http://127.0.0.1:5000/health
+```
 
-`config/cloud-monitoring.service`
+Stop the test application using `Ctrl+C`.
 
-Adjust the `WorkingDirectory`, `User`, and `ExecStart` paths to match your EC2 deployment directory.
+## 7. Configure Gunicorn and systemd
+
+Return to the repository root:
+
+```bash
+cd ~/aws-cloud-monitoring-automated-incident-response
+```
+
+Copy the systemd service file:
+
+```bash
+sudo cp config/cloud-monitoring.service /etc/systemd/system/cloud-monitoring.service
+```
+
+The service file assumes the application is located at:
+
+`/home/ubuntu/cloud-monitoring-app`
+
+Reload systemd:
+
+```bash
+sudo systemctl daemon-reload
+```
 
 Enable and start the service:
 
 ```bash
-sudo systemctl daemon-reload
 sudo systemctl enable cloud-monitoring
 sudo systemctl start cloud-monitoring
 ```
 
-Verify:
+Check service status:
 
 ```bash
 sudo systemctl status cloud-monitoring
 ```
 
-## 6. Configure Nginx
+Useful commands:
 
-Use the Nginx configuration provided in:
+```bash
+sudo systemctl restart cloud-monitoring
+sudo systemctl stop cloud-monitoring
+sudo systemctl start cloud-monitoring
+```
 
-`config/nginx-cloud-monitoring.conf`
+## 8. Configure Nginx
 
-Configure Nginx as a reverse proxy to Gunicorn.
+Copy the Nginx configuration:
 
-Test the configuration:
+```bash
+sudo cp config/nginx-cloud-monitoring.conf /etc/nginx/sites-available/cloud-monitoring
+```
+
+Enable the configuration:
+
+```bash
+sudo ln -s /etc/nginx/sites-available/cloud-monitoring /etc/nginx/sites-enabled/cloud-monitoring
+```
+
+If the default Nginx site conflicts with this application, disable it:
+
+```bash
+sudo rm -f /etc/nginx/sites-enabled/default
+```
+
+Test the Nginx configuration:
 
 ```bash
 sudo nginx -t
 ```
 
-Restart Nginx:
+Restart and enable Nginx:
 
 ```bash
 sudo systemctl restart nginx
@@ -137,143 +215,258 @@ sudo systemctl enable nginx
 Verify:
 
 ```bash
-sudo systemctl status nginx
+curl http://127.0.0.1/
+curl http://127.0.0.1/health
 ```
 
-## 7. Configure Amazon CloudWatch Agent
+## 9. Configure CloudWatch Agent
 
-Install the CloudWatch Agent on the EC2 instance using the official AWS installation instructions.
+Install the CloudWatch Agent using the official AWS instructions for Ubuntu.
 
-Use the configuration file:
+The project configuration is located at:
 
 `config/cloudwatch-agent-config.json`
 
-The agent collects:
+From the repository root, copy it to the CloudWatch Agent configuration directory:
 
-- Memory utilization
-- Disk utilization
+```bash
+sudo mkdir -p /opt/aws/amazon-cloudwatch-agent/etc
+sudo cp config/cloudwatch-agent-config.json /opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json
+```
 
-Start the CloudWatch Agent using the configured file:
+Start the agent using the configuration:
 
 ```bash
 sudo /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl \
 -a fetch-config \
 -m ec2 \
--c file:/path/to/cloudwatch-agent-config.json \
+-c file:/opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json \
 -s
 ```
 
-Replace `/path/to/cloudwatch-agent-config.json` with the actual configuration file path.
-
-Verify the agent status:
+Check agent status:
 
 ```bash
 sudo /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a status
 ```
 
-## 8. Configure CloudWatch Dashboard and Alarms
+Verify memory and disk metrics in CloudWatch under the `CWAgent` namespace.
 
-Open Amazon CloudWatch.
+## 10. Configure CloudWatch Dashboard and Alarms
 
-Create a dashboard with:
+Open the Amazon CloudWatch console.
 
-- EC2 CPU utilization
-- Memory utilization
-- Disk utilization
+Create a dashboard named:
+
+`Cloud-Monitoring-Dashboard`
+
+Add widgets for:
+
+- EC2 CPU utilization.
+- Memory utilization.
+- Disk utilization.
 
 Create CloudWatch alarms for:
 
-- High CPU utilization
-- High memory utilization
+**CPU alarm**
+- Namespace: `AWS/EC2`
+- Metric: `CPUUtilization`
+- Statistic: Average
+- Period: 5 minutes
+- Threshold: Greater than 70%
 
-Configure suitable thresholds and evaluation periods for your environment.
+**Memory alarm**
+- Namespace: `CWAgent`
+- Metric: `mem_used_percent`
+- Threshold: Greater than 80%
 
-## 9. Configure Amazon SNS
+Use suitable evaluation periods and configure the alarm actions to publish to the SNS topic.
+
+Metric availability depends on the CloudWatch Agent configuration and successful metric reporting.
+
+## 11. Configure Amazon SNS
 
 1. Open Amazon SNS.
-2. Create a standard SNS topic.
-3. Add an email subscription.
-4. Confirm the subscription using the email confirmation link.
-5. Configure CloudWatch alarms to publish notifications to this topic.
+2. Create a Standard topic named `Cloud-Monitoring-Alerts`.
+3. Create an email subscription.
+4. Confirm the subscription using the email sent by AWS.
+5. Configure the CloudWatch alarms to publish notifications to this topic.
 
-## 10. Configure AWS Lambda Incident Handler
+Test the topic using the SNS console to verify email delivery.
 
-Create a Lambda function using Python 3.12.
+## 12. Configure AWS Lambda
 
-Upload the code from:
+Create a Lambda function named:
+
+`Cloud-Monitoring-Incident-Handler`
+
+Recommended configuration:
+
+- Runtime: Python 3.12
+- Architecture: x86_64
+- Handler: `lambda_function.lambda_handler`
+- Timeout: 30 seconds
+- Memory: 128 MB
+
+Copy the code from:
 
 `lambda/lambda_function.py`
 
-Configure the handler:
+Set the Lambda environment variable:
 
-`lambda_function.lambda_handler`
-
-Set the environment variables:
-
-| Variable | Description |
+| Key | Value |
 |---|---|
-| INSTANCE_ID | Target EC2 instance ID |
+| `INSTANCE_ID` | Your EC2 instance ID |
 
-Note: AWS Lambda automatically provides the AWS_REGION environment variable.
-- AWSLambdaBasicExecutionRole
-- Required Systems Manager diagnostic permissions
+`AWS_REGION` is automatically provided by Lambda. Do not configure it manually.
 
-The Lambda function uses Systems Manager Run Command to dispatch read-only diagnostic commands.
+### Lambda execution role
 
-## 11. Connect SNS to Lambda
+Attach the AWS managed policy:
+
+- `AWSLambdaBasicExecutionRole`
+
+This allows Lambda to write logs to CloudWatch Logs.
+
+Add a custom IAM policy that permits `ssm:SendCommand` for the diagnostic operation.
+
+The policy should be restricted to:
+
+- The `AWS-RunShellScript` Systems Manager document.
+- The specific EC2 instance that receives the diagnostic commands.
+
+SSM resource-level permissions can require additional document and instance resource ARN conditions. Validate the policy against your AWS region and account before deployment. Avoid granting unrestricted `ssm:*` permissions.
+
+The Lambda function sends diagnostic commands and logs the returned SSM Command ID. It does not wait for the command to finish or retrieve its output.
+
+## 13. Connect SNS to Lambda
 
 1. Open the Lambda function.
-2. Add an SNS trigger.
-3. Select the SNS topic created earlier.
-4. Save the trigger configuration.
-5. Verify that Lambda has permission to receive SNS events.
+2. Select Add trigger.
+3. Choose SNS.
+4. Select `Cloud-Monitoring-Alerts`.
+5. Add the trigger.
 
-## 12. Configure Systems Manager
+Verify that the SNS topic has permission to invoke the Lambda function.
 
-Ensure that:
+When a CloudWatch alarm enters the `ALARM` state:
 
-- SSM Agent is installed and running on EC2.
-- The EC2 instance has the AmazonSSMManagedInstanceCore role policy.
-- The instance is registered as a managed node.
-- The instance can communicate with Systems Manager endpoints.
+- SNS sends an email notification.
+- SNS invokes the Lambda function.
+- Lambda processes the alarm message.
+- Lambda dispatches read-only diagnostic commands through SSM.
 
-Use AWS Systems Manager Run Command to verify diagnostic execution.
+## 14. Configure AWS Systems Manager
 
-## 13. End-to-End Testing
+The EC2 instance must be managed by Systems Manager.
 
-Test the complete workflow:
+Verify the following:
 
-1. Verify EC2 application availability.
-2. Verify CloudWatch metrics.
-3. Verify CloudWatch dashboard.
-4. Verify alarm configuration.
-5. Verify SNS email subscription.
-6. Trigger a controlled CloudWatch alarm test.
-7. Confirm SNS email notification.
-8. Confirm Lambda invocation.
-9. Confirm SSM diagnostic command execution.
-10. Verify diagnostic output.
+- EC2 has an IAM role with `AmazonSSMManagedInstanceCore`.
+- SSM Agent is installed and running.
+- The instance has network connectivity to Systems Manager endpoints.
 
-Restore the normal alarm threshold after testing.
+Open Systems Manager and check Fleet Manager or Managed Nodes to verify that the instance is online.
 
-## 14. Security Considerations
+The Lambda function uses:
 
-- Never upload AWS credentials or private keys to GitHub.
-- Use IAM roles instead of hardcoded credentials.
+`AWS-RunShellScript`
+
+The diagnostic commands inspect:
+
+- Hostname.
+- System uptime.
+- Memory usage.
+- Disk usage.
+- Application service status.
+- Nginx service status.
+- CPU load.
+
+These commands are intended for read-only diagnosis.
+
+## 15. End-to-End Testing
+
+Test the complete incident workflow.
+
+1. Verify that the EC2 application is running.
+2. Verify CloudWatch Agent metrics.
+3. Verify that CloudWatch alarms are configured.
+4. Confirm the SNS email subscription.
+5. Confirm the SNS-to-Lambda trigger.
+6. Trigger a test alarm using a controlled test condition.
+7. Check that an email notification arrives.
+8. Open CloudWatch Logs and inspect Lambda execution logs.
+9. Find the SSM Command ID in the Lambda logs.
+10. Open Systems Manager Run Command history.
+11. Verify that the diagnostic command completed successfully.
+12. Inspect the diagnostic output.
+
+After testing, restore the intended alarm threshold and confirm that the alarm returns to its expected state.
+
+## 16. Security Considerations
+
 - Restrict SSH access to trusted IP addresses.
+- Do not expose private keys or AWS access keys.
+- Use IAM roles instead of hardcoded credentials.
 - Apply least-privilege IAM permissions.
-- Keep operating system packages updated.
-- Use read-only diagnostic commands.
-- Review AWS resource costs regularly.
+- Keep the EC2 operating system and packages updated.
+- Avoid publishing account IDs, private IPs, public IPs, ARNs, or sensitive logs in screenshots.
+- Keep diagnostic commands read-only.
+- Monitor AWS costs.
 
-## 15. Project Repository
+## 17. Cost Considerations
 
-GitHub Repository:
+AWS services used in this project may incur charges depending on region, usage, and account eligibility.
+
+Monitor costs for:
+
+- EC2 instances.
+- EBS volumes.
+- CloudWatch metrics, alarms, dashboards, and logs.
+- SNS notifications.
+- Lambda invocations.
+- Systems Manager usage where applicable.
+
+Stopping an EC2 instance stops its instance compute charges, but attached EBS volumes and other services may continue to incur charges.
+
+Check AWS Billing and Cost Explorer after testing.
+
+## 18. Repository Structure
+
+```text
+aws-cloud-monitoring-automated-incident-response/
+│
+├── app/
+│   ├── app.py
+│   └── requirements.txt
+│
+├── lambda/
+│   └── lambda_function.py
+│
+├── config/
+│   ├── cloudwatch-agent-config.json
+│   ├── nginx-cloud-monitoring.conf
+│   └── cloud-monitoring.service
+│
+├── docs/
+│   ├── architecture.md
+│   ├── deployment.md
+│   └── screenshots/
+│
+├── .gitignore
+└── README.md
+```
+
+## 19. Project Repository
+
+GitHub:
 
 https://github.com/darshansy1234/aws-cloud-monitoring-automated-incident-response
 
----
+## 20. Author
 
-**Author:** Darshan SY
+**Darshan SY**
 
-**Project:** AWS Cloud Monitoring & Automated Incident Response System
+AWS Cloud Monitoring & Automated Incident Response System
+
+GitHub: https://github.com/darshansy1234
