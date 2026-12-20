@@ -1,0 +1,15 @@
+[Unit]
+Description=AWS Cloud Monitoring Flask Application
+After=network.target
+
+[Service]
+User=ubuntu
+Group=www-data
+WorkingDirectory=/home/ubuntu/cloud-monitoring-app
+Environment="PATH=/home/ubuntu/cloud-monitoring-app/venv/bin"
+ExecStart=/home/ubuntu/cloud-monitoring-app/venv/bin/gunicorn --workers 2 --bind 127.0.0.1:5000 app:app
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
