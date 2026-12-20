@@ -202,3 +202,9 @@ GitHub: https://github.com/darshansy1234
 ### 5. Lambda Incident Handler Logs
 
 ![Lambda Incident Logs](docs/screenshots/lambda-incident-logs.png)
+
+## Documentation
+
+- [Deployment Guide](docs/deployment.md)
+- [AWS Architecture](docs/architecture.md)
+- [Project Screenshots](docs/screenshots/)
