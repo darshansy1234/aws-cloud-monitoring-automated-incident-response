@@ -149,7 +149,13 @@ aws-cloud-monitoring-automated-incident-response/
 │
 ├── docs/
 │   ├── architecture.md
+│   ├── deployment.md
 │   └── screenshots/
+│       ├── cloudwatch-dashboard.png
+│       ├── cloudwatch-alarm.png
+│       ├── command-history.png
+│       ├── lambda-incident-logs.png
+│       └── ssm-diagnostic-success.png
 │
 ├── .gitignore
 └── README.md
