@@ -179,3 +179,26 @@ aws-cloud-monitoring-automated-incident-response/
 Aspiring AWS Cloud Engineer | Python | Linux | AWS | Cloud Monitoring
 
 GitHub: https://github.com/darshansy1234
+
+
+## Project Screenshots
+
+### 1. CloudWatch Monitoring Dashboard
+
+![CloudWatch Dashboard](docs/screenshots/cloudwatch-dashboard.png)
+
+### 2. CloudWatch Alarms
+
+![CloudWatch Alarms](docs/screenshots/cloudwatch-alarm.png)
+
+### 3. SSM Command Execution History
+
+![SSM Command History](docs/screenshots/command-history.png)
+
+### 4. SSM Diagnostic Output
+
+![SSM Diagnostic Success](docs/screenshots/ssm-diagnostic-success.png)
+
+### 5. Lambda Incident Handler Logs
+
+![Lambda Incident Logs](docs/screenshots/lambda-incident-logs.png)
